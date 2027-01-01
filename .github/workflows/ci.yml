@@ -22,7 +22,23 @@ jobs:
       - name: Check the HTML
         run: npx --yes htmlhint@1 "public/**/*.html"
 
-      # NEW: install Node.js and the exact packages from package-lock.json
+      # NEW: use the same PHP version as the server
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+
+      # NEW: look for syntax mistakes in every PHP file
+      - name: Check PHP syntax
+        run: find public -name "*.php" -print0 | xargs -0 -n1 php -l
+
+      # NEW: start PHP on the runner and call the endpoint
+      - name: Test the PHP endpoint
+        run: |
+          php -S 127.0.0.1:8000 -t public &
+          sleep 2
+          curl --fail --silent --show-error http://127.0.0.1:8000/api/hello.php | grep "Hello from PHP!"
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -31,11 +47,9 @@ jobs:
       - name: Install packages
         run: npm ci
 
-      # NEW: compile src/ into public/js/, and fail on type mistakes
       - name: Build TypeScript
         run: npm run build
 
-      # NEW: save the finished site for the deploy job
       - name: Save the built site
         uses: actions/upload-artifact@v7
         with:
@@ -55,7 +69,6 @@ jobs:
       SITE_URL: ${{ vars.DEV_SITE_URL }}
       DEPLOY_PATH: ${{ vars.DEV_DEPLOY_PATH }}
     steps:
-      # CHANGED: download the built site instead of the source code
       - name: Get the built site
         uses: actions/download-artifact@v8
         with:
@@ -93,6 +106,9 @@ jobs:
           echo "The new version did not go live"
           exit 1
 
-      # NEW: confirm that the compiled JavaScript is on the server
       - name: Check that the JavaScript is live
         run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null "$SITE_URL/js/app.js"
+
+      # NEW: confirm that PHP really runs on the server
+      - name: Check that PHP works on the server
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors "$SITE_URL/api/hello.php" | grep '"message":"Hello from PHP!"'
