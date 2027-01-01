@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Check that the home page exists
+        run: test -f public/index.html
+
+      - name: Check the HTML
+        run: npx --yes htmlhint@1 "public/**/*.html"
