@@ -21,3 +21,41 @@ jobs:
 
       - name: Check the HTML
         run: npx --yes htmlhint@1 "public/**/*.html"
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    concurrency: deploy-dev
+    env:
+      SSH_HOST: ${{ secrets.DEV_SSH_HOST }}
+      SSH_PORT: ${{ secrets.DEV_SSH_PORT }}
+      SSH_USER: ${{ secrets.DEV_SSH_USER }}
+      SITE_URL: ${{ vars.DEV_SITE_URL }}
+      DEPLOY_PATH: ${{ vars.DEV_DEPLOY_PATH }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Record which commit is being deployed
+        run: echo "$GITHUB_SHA" > public/version.txt
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy the files to the dev server
+        run: rsync -avz --delete -e "ssh -p $SSH_PORT" public/ "$SSH_USER@$SSH_HOST:${DEPLOY_PATH:?is not set}/"
+
+      - name: Check that the new version is live
+        run: |
+          live=$(curl --fail --silent --show-error "$SITE_URL/version.txt")
+          echo "Live version: $live"
+          test "$live" = "$GITHUB_SHA"
