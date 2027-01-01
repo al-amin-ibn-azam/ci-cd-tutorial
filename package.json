@@ -1,0 +1,25 @@
+{
+  "name": "ci-cd-tutorial",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/al-amin-ibn-azam/ci-cd-tutorial.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/al-amin-ibn-azam/ci-cd-tutorial/issues"
+  },
+  "homepage": "https://github.com/al-amin-ibn-azam/ci-cd-tutorial#readme",
+  "private": true,
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}
