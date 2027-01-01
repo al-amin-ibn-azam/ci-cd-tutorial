@@ -81,10 +81,18 @@ jobs:
 
       - name: Check that the new version is live
         run: |
-          live=$(curl --fail --silent --show-error "$SITE_URL/version.txt")
-          echo "Live version: $live"
-          test "$live" = "$GITHUB_SHA"
+          for attempt in $(seq 12); do
+            live=$(curl --fail --silent "$SITE_URL/version.txt" || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Live version: $live"
+              exit 0
+            fi
+            echo "Attempt $attempt: not live yet, waiting 5 seconds"
+            sleep 5
+          done
+          echo "The new version did not go live"
+          exit 1
 
       # NEW: confirm that the compiled JavaScript is on the server
       - name: Check that the JavaScript is live
-        run: curl --fail --silent --show-error --output /dev/null "$SITE_URL/js/app.js"
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null "$SITE_URL/js/app.js"
