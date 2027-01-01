@@ -623,9 +623,17 @@ jobs:
 
       - name: Check that the new version is live
         run: |
-          live=$(curl --fail --silent --show-error "$SITE_URL/version.txt")
-          echo "Live version: $live"
-          test "$live" = "$GITHUB_SHA"
+          for attempt in $(seq 12); do
+            live=$(curl --fail --silent "$SITE_URL/version.txt" || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Live version: $live"
+              exit 0
+            fi
+            echo "Attempt $attempt: not live yet, waiting 5 seconds"
+            sleep 5
+          done
+          echo "The new version did not go live"
+          exit 1
 ```
 
 What is new:
@@ -640,6 +648,7 @@ What is new:
 | Set up SSH | Put the key on the runner. You did this on your own PC in step 7. |
 | `rsync` | The same command as in step 8. `:?is not set` stops it if `DEV_DEPLOY_PATH` is missing, so `--delete` can never run on the wrong folder. |
 | `version.txt` | Holds the commit ID. Reading it back from the website proves that **this** commit is live. |
+| `for attempt in ...` | Try for up to a minute. Some servers remember files for a short time, so the new version may not show immediately. |
 
 Commit and push:
 
@@ -899,14 +908,24 @@ jobs:
 
       - name: Check that the new version is live
         run: |
-          live=$(curl --fail --silent --show-error "$SITE_URL/version.txt")
-          echo "Live version: $live"
-          test "$live" = "$GITHUB_SHA"
+          for attempt in $(seq 12); do
+            live=$(curl --fail --silent "$SITE_URL/version.txt" || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Live version: $live"
+              exit 0
+            fi
+            echo "Attempt $attempt: not live yet, waiting 5 seconds"
+            sleep 5
+          done
+          echo "The new version did not go live"
+          exit 1
 
       # NEW: confirm that the compiled JavaScript is on the server
       - name: Check that the JavaScript is live
-        run: curl --fail --silent --show-error --output /dev/null "$SITE_URL/js/app.js"
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null "$SITE_URL/js/app.js"
 ```
+
+The last check uses `--retry`, because a server may remember for a short time that `app.js` was missing. It tries again every 5 seconds for up to a minute.
 
 The pipeline uses `npm ci`, not `npm install`. `npm ci` installs exactly what is in `package-lock.json` and never changes it.
 
@@ -1167,16 +1186,24 @@ jobs:
 
       - name: Check that the new version is live
         run: |
-          live=$(curl --fail --silent --show-error "$SITE_URL/version.txt")
-          echo "Live version: $live"
-          test "$live" = "$GITHUB_SHA"
+          for attempt in $(seq 12); do
+            live=$(curl --fail --silent "$SITE_URL/version.txt" || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Live version: $live"
+              exit 0
+            fi
+            echo "Attempt $attempt: not live yet, waiting 5 seconds"
+            sleep 5
+          done
+          echo "The new version did not go live"
+          exit 1
 
       - name: Check that the JavaScript is live
-        run: curl --fail --silent --show-error --output /dev/null "$SITE_URL/js/app.js"
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null "$SITE_URL/js/app.js"
 
       # NEW: confirm that PHP really runs on the server
       - name: Check that PHP works on the server
-        run: curl --fail --silent --show-error "$SITE_URL/api/hello.php" | grep '"message":"Hello from PHP!"'
+        run: curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors "$SITE_URL/api/hello.php" | grep '"message":"Hello from PHP!"'
 ```
 
 Set `php-version` to the version you noted in step 14. Code that works on one version can fail on another.
@@ -1265,6 +1292,6 @@ Start with the log: **Actions** → the failed run → the red job → the red s
 | 502 Bad Gateway on a `.php` page | PHP-FPM isn't running | On the server: `systemctl status 'php*-fpm'` |
 | The browser downloads the `.php` file | nginx has no PHP rule | Repeat step 14. |
 | `npm ci` fails | `package-lock.json` is missing or out of date | Run `npm install`, then commit `package-lock.json`. |
-| The old page still shows | Browser cache | Press `Ctrl+Shift+R`. |
+| The old page, or a 404, still shows after a green deployment | Browser cache, or the server remembers files for a short time | Wait a minute, then press `Ctrl+Shift+R`. |
 
 **If a private key is ever leaked or committed,** deleting the file isn't enough, because it stays in the Git history. Remove its line from the deploy user's `.ssh/authorized_keys` on the server, create a new key (step 7), and update the `DEV_SSH_KEY` secret (step 9).
